@@ -390,24 +390,62 @@
     var parts = label.split(/[／\/]/).map(function (s) { return s.trim(); }).filter(Boolean);
     return parts.length >= 2 ? parts : [];
   }
+  // 薬の候補表(js/drug-candidates.js)。読み込めていなければ候補表なしで動く。
+  var DRUG_TABLE = (typeof DrugCandidates !== 'undefined' && DrugCandidates.table) || null;
+  var DRUG_CLASSES = (typeof DrugCandidates !== 'undefined' && DrugCandidates.classes) || [];
+  // 「薬剤名」と同じく、見出しから薬の候補を出すラベル
+  var DRUG_NAME_LABELS = ['薬剤名', '処方薬'];
+  // 薬の系統名ラベル(「PPI・レバミピド等」など)の候補がこれより多いときは、ボタンを並べず分類メニューだけにする
+  var MAX_LABEL_DRUG_CHIPS = 20;
+
+  function uniqueList(list) {
+    var seen = {};
+    return list.filter(function (v) {
+      if (!v || seen[v]) return false;
+      seen[v] = true;
+      return true;
+    });
+  }
+
   function buildPlaceholderInputsEl(blocks) {
     var values = state.placeholderValues;
     var labels = [];
     var candidatesByLabel = {};
+    var drugPickerLabels = {};
     var initialDrugName = '';
     var l4Parsed = false;
+    var drugNameCandidates = [];
     blocks.forEach(function (block) {
       TemplateParser.extractPlaceholders(block.block).forEach(function (label) {
         if (labels.indexOf(label) === -1) labels.push(label);
       });
-      if (l4Parsed) return;
       var owner = findHeading(block.id);
       var ancestorL4 = owner && TemplateParser.findAncestorByLevel(owner, 4);
       if (ancestorL4) {
         var parsed = TemplateParser.parseDrugHeadingTitle(ancestorL4.title);
-        initialDrugName = parsed.name || '';
-        candidatesByLabel['薬剤名'] = parsed.candidates || [];
-        l4Parsed = true;
+        if (!l4Parsed) {
+          initialDrugName = parsed.name || '';
+          l4Parsed = true;
+        }
+        drugNameCandidates = drugNameCandidates.concat(parsed.candidates || []);
+      }
+      // 見出し(薬効分類・系統名・括弧内の薬名)から、候補表の薬を補う
+      if (owner && DRUG_TABLE) {
+        drugNameCandidates = drugNameCandidates.concat(TemplateParser.resolveDrugCandidates(owner, DRUG_TABLE));
+      }
+    });
+    drugNameCandidates = uniqueList(drugNameCandidates);
+    labels.forEach(function (label) {
+      if (DRUG_NAME_LABELS.indexOf(label) !== -1) {
+        candidatesByLabel[label] = drugNameCandidates;
+        drugPickerLabels[label] = true;
+        return;
+      }
+      if (splitSlashCandidates(label).length || !DRUG_TABLE) return;
+      var fromLabel = TemplateParser.drugCandidatesForLabel(label, DRUG_TABLE);
+      if (fromLabel.length) {
+        candidatesByLabel[label] = fromLabel.length <= MAX_LABEL_DRUG_CHIPS ? fromLabel : [];
+        drugPickerLabels[label] = true;
       }
     });
     if (values['薬剤名'] === undefined && labels.indexOf('薬剤名') !== -1) {
@@ -474,25 +512,56 @@
 
       wrap.appendChild(field);
 
-      if (candidates.length > 0) {
+      var withPicker = !!drugPickerLabels[label] && DRUG_CLASSES.length > 0;
+      if (candidates.length > 0 || withPicker) {
         var row = document.createElement('div');
         row.className = 'placeholder-candidates';
         var rowLabel = document.createElement('span');
         rowLabel.className = 'placeholder-candidates-label';
         rowLabel.textContent = '🏷️ 候補:';
         row.appendChild(rowLabel);
-        candidates.forEach(function (c) {
-          var chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'placeholder-chip';
-          chip.textContent = c;
-          chip.addEventListener('click', function () {
-            input.value = c;
-            values[label] = c;
-            refreshPreviews();
+        var chipsEl = document.createElement('span');
+        chipsEl.className = 'placeholder-chips';
+        row.appendChild(chipsEl);
+
+        var renderChips = function (list) {
+          chipsEl.innerHTML = '';
+          list.forEach(function (c) {
+            var chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'placeholder-chip';
+            chip.textContent = c;
+            chip.addEventListener('click', function () {
+              input.value = c;
+              values[label] = c;
+              refreshPreviews();
+            });
+            chipsEl.appendChild(chip);
           });
-          row.appendChild(chip);
-        });
+        };
+        renderChips(candidates);
+
+        // 「薬効分類から選ぶ」: 見出しから候補が決まらないとき(▶ 内服薬など)や、
+        // ほかの分類の薬を入れたいときに、分類を選ぶとその薬の候補ボタンに切り替わる。
+        if (withPicker) {
+          var select = document.createElement('select');
+          select.className = 'placeholder-class-select';
+          select.setAttribute('aria-label', label + 'の候補を薬効分類から選ぶ');
+          var first = document.createElement('option');
+          first.value = '';
+          first.textContent = candidates.length ? '別の薬効分類から選ぶ…' : '薬効分類から選ぶ…';
+          select.appendChild(first);
+          DRUG_CLASSES.forEach(function (cls) {
+            var opt = document.createElement('option');
+            opt.value = cls;
+            opt.textContent = cls;
+            select.appendChild(opt);
+          });
+          select.addEventListener('change', function () {
+            renderChips(select.value ? TemplateParser.drugsOfClass(select.value, DRUG_TABLE) : candidates);
+          });
+          row.appendChild(select);
+        }
         wrap.appendChild(row);
       }
     });
