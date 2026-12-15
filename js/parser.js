@@ -430,6 +430,158 @@
     );
   }
 
+  // ───────────────────────────────────────────────
+  // 「◯◯（薬剤名）」の候補ボタン
+  // 候補の元データは js/drug-candidates.js(DrugCandidates.table)。
+  // 見出しの名前(薬効分類名・系統名・括弧内の薬名)を表のキーや薬名と照合して、候補を決める。
+  // ───────────────────────────────────────────────
+
+  var ICON_ALL_RE = new RegExp('[\\p{Extended_Pictographic}\\uFE0F\\u{1F3FB}-\\u{1F3FF}]', 'gu');
+
+  // 照合用に名前をそろえる(絵文字・▶・丸数字・No.X・空白を除き、全角/半角をそろえる)。
+  function normalizeDrugKey(s) {
+    var t = String(s || '').replace(ICON_ALL_RE, '');
+    t = t.replace(/^[▶▷►\s]+/, '').replace(CIRCLED_NUMBER_RE, '').replace(NO_LABEL_RE, '');
+    if (t.normalize) t = t.normalize('NFKC');
+    return t.replace(/\s+/g, '');
+  }
+
+  var lookupCache = { table: null, lookup: null };
+
+  // 表から「キー→薬名一覧(展開済み)」と「既知の薬名」の索引を作る。
+  function buildDrugLookup(table) {
+    if (lookupCache.table === table && lookupCache.lookup) return lookupCache.lookup;
+    var raw = {};
+    Object.keys(table || {}).forEach(function (k) { raw[normalizeDrugKey(k)] = table[k]; });
+    var expanded = {};
+    var drugs = {};
+    function expand(key, seen) {
+      if (expanded[key]) return expanded[key];
+      var out = [];
+      (raw[key] || []).forEach(function (v) {
+        var nk = normalizeDrugKey(v);
+        if (raw[nk] && !seen[nk]) {
+          seen[nk] = true;
+          expand(nk, seen).forEach(function (d) { out.push(d); });
+        } else {
+          out.push(v);
+        }
+      });
+      var uniq = dedupeNames(out);
+      expanded[key] = uniq;
+      return uniq;
+    }
+    Object.keys(raw).forEach(function (k) {
+      var seen = {};
+      seen[k] = true;
+      expand(k, seen).forEach(function (d) { drugs[normalizeDrugKey(d)] = d; });
+    });
+    var lookup = { expanded: expanded, drugs: drugs };
+    lookupCache = { table: table, lookup: lookup };
+    return lookup;
+  }
+
+  function dedupeNames(list) {
+    var seen = {};
+    var out = [];
+    list.forEach(function (v) {
+      var k = normalizeDrugKey(v);
+      if (!k || seen[k]) return;
+      seen[k] = true;
+      out.push(v);
+    });
+    return out;
+  }
+
+  // 1つの名前を薬名の一覧にする。表のキーならその薬、既知の薬名ならその薬そのもの、どちらでもなければnull。
+  function expandDrugName(name, lookup) {
+    var k = normalizeDrugKey(String(name || '').replace(/(等|など)$/, ''));
+    if (!k) return null;
+    if (lookup.expanded[k]) return lookup.expanded[k];
+    var k2 = k.replace(/導入$/, '');
+    if (k2 !== k && lookup.expanded[k2]) return lookup.expanded[k2];
+    if (lookup.drugs[k]) return [lookup.drugs[k]];
+    return null;
+  }
+
+  // 「PPI・レバミピド等」「Ca拮抗薬：ニフェジピン・フェロジピン等」「ニューキノロン系・テトラサイクリン系 × 酸化マグネシウム等」
+  // のような文字列から、表に照合できる薬名を取り出す。照合できなければ空配列。
+  function drugNamesFromText(text, lookup) {
+    var t = String(text || '').trim();
+    if (!t) return [];
+    t = t.split(/\s*[×✕]\s*/)[0];
+    var whole = expandDrugName(t, lookup);
+    if (whole) return whole;
+    var colon = t.split(/[：:]/);
+    if (colon.length >= 2) {
+      var head = expandDrugName(colon[0], lookup);
+      if (head) return head;
+    }
+    var parts = t.replace(/(等|など)$/, '').split(/[、，,・]/);
+    if (parts.length < 2) return [];
+    var out = [];
+    parts.forEach(function (p) {
+      // 「メトホルミン等との併用」のように「等」の後ろに続く文は外す
+      var e = expandDrugName(p.replace(/(等|など).*$/, '').trim(), lookup);
+      if (e) Array.prototype.push.apply(out, e);
+    });
+    return dedupeNames(out);
+  }
+
+  // 見出しタイトル1つから薬名候補を取り出す(括弧内・「：」の前・括弧を除いた名前の順に試す)。
+  function drugNamesFromTitle(title, lookup) {
+    var t = String(title || '').replace(ICON_ALL_RE, '').replace(/^[▶▷►\s]+/, '')
+      .replace(CIRCLED_NUMBER_RE, '').replace(NO_LABEL_RE, '').trim();
+    var out = [];
+    var re = /[（(]([^（）()]*)[）)]/g;
+    var m;
+    while ((m = re.exec(t))) {
+      Array.prototype.push.apply(out, drugNamesFromText(m[1], lookup));
+    }
+    var bare = t.replace(/[（(][^（）()]*[）)]/g, '').trim();
+    // 「（１）プロスタグランジン製剤：充血…」のような項目見出しは、番号を外して「：」の前を見る。
+    var item = bare.replace(/^[（(]?[0-9０-９]+[）)]\s*/, '');
+    var colon = item.split(/[：:]/);
+    if (colon.length >= 2) Array.prototype.push.apply(out, drugNamesFromText(colon[0], lookup));
+    Array.prototype.push.apply(out, drugNamesFromText(bare, lookup));
+    return dedupeNames(out);
+  }
+
+  /**
+   * 本文を持つ見出し(owner)について、「◯◯（薬剤名）」の候補を返す。
+   * 自分の見出し → 親の見出し → … の順にさかのぼり、最初に候補が見つかった見出しの候補を使う。
+   * 例: 「🔵 No.1 睡眠薬💤 ＞ （１）睡眠できている」→ 表の「睡眠薬」の薬
+   *     「① 外用ステロイド ＞ （１）…」→ 表の「外用ステロイド」の薬
+   *     「（１）横紋筋融解症なし（アトルバスタチン、ロスバスタチン、パルモディア等）」→ その3つ
+   * 「▶ 内服薬」のように分類が決まらない見出しでは空配列(画面の「薬効分類から選ぶ」で選ぶ)。
+   */
+  function resolveDrugCandidates(owner, table) {
+    if (!owner || !table) return [];
+    var lookup = buildDrugLookup(table);
+    var chain = [{ title: owner.title }].concat((owner.ancestors || []).slice().reverse());
+    for (var i = 0; i < chain.length; i++) {
+      var names = drugNamesFromTitle(chain[i].title, lookup);
+      if (names.length) return names;
+    }
+    return [];
+  }
+
+  /**
+   * 「薬剤名」以外のラベル(「PPI」「下剤」「Ca・Mg製剤」など)が薬の系統名なら、その薬を返す。
+   */
+  function drugCandidatesForLabel(label, table) {
+    if (!table) return [];
+    return drugNamesFromText(label, buildDrugLookup(table));
+  }
+
+  /**
+   * 「薬効分類から選ぶ」用: 分類名1つを薬名の一覧にする。
+   */
+  function drugsOfClass(name, table) {
+    if (!table) return [];
+    return expandDrugName(name, buildDrugLookup(table)) || [];
+  }
+
   return {
     parseTemplateHtml: parseTemplateHtml,
     applyEffectiveBlocks: applyEffectiveBlocks,
@@ -442,6 +594,10 @@
     extractPlaceholders: extractPlaceholders,
     buildPlaceholderSegments: buildPlaceholderSegments,
     applyPlaceholders: applyPlaceholders,
-    hasUnfilledPlaceholder: hasUnfilledPlaceholder
+    hasUnfilledPlaceholder: hasUnfilledPlaceholder,
+    resolveDrugCandidates: resolveDrugCandidates,
+    drugCandidatesForLabel: drugCandidatesForLabel,
+    drugsOfClass: drugsOfClass,
+    normalizeDrugKey: normalizeDrugKey
   };
 });

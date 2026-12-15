@@ -839,6 +839,22 @@ body {
   cursor: pointer;
 }
 
+.placeholder-class-select {
+  padding: 0.25rem 0.5rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.placeholder-class-select:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
 .placeholder-chip:hover {
   background: var(--color-accent-soft);
   border-color: var(--color-accent);
