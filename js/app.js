@@ -126,7 +126,10 @@
       if (seg.type === 'filled') {
         return '<span class="placeholder-filled ' + phColorClass(seg.label) + '">' + escapeHtml(seg.value) + '</span>';
       }
-      return '<span class="placeholder-empty ' + phColorClass(seg.label) + '">' + escapeHtml(seg.raw) + '</span>';
+      // 「名前：候補／候補」のラベルは、未入力のあいだ ◯◯（名前） とだけ表示する
+      var named = splitNamedLabel(seg.label);
+      var raw = named ? seg.raw.replace(seg.label, named.name) : seg.raw;
+      return '<span class="placeholder-empty ' + phColorClass(seg.label) + '">' + escapeHtml(raw) + '</span>';
     }).join('');
   }
 
@@ -382,12 +385,30 @@
     var labels = detailPaneEl.querySelectorAll('.placeholder-label');
     for (var i = 0; i < inputs.length; i++) {
       if (focused && inputs[i] !== focused) continue;
-      clearField(labels[i].textContent, inputs[i]);
+      clearField(labels[i].getAttribute('data-label') || labels[i].textContent, inputs[i]);
     }
   });
+  // ◯◯（患者の言葉：文A／文B）のように「名前：候補／候補」と書いたときは、
+  // 「：」より前を入力欄の名前として表示し、後ろを候補にする。
+  // 候補の中に「：」があるもの（OD錠：〜／粉薬：〜 など）は、従来どおりラベル全体を候補に分ける。
+  function splitNamedLabel(label) {
+    var i = label.indexOf('：');
+    if (i <= 0) return null;
+    var name = label.slice(0, i).trim();
+    var rest = label.slice(i + 1);
+    if (/[／\/]/.test(name) || rest.indexOf('：') >= 0) return null;
+    var parts = rest.split(/[／\/]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return parts.length >= 2 ? { name: name, candidates: parts } : null;
+  }
   function splitSlashCandidates(label) {
+    var named = splitNamedLabel(label);
+    if (named) return named.candidates;
     var parts = label.split(/[／\/]/).map(function (s) { return s.trim(); }).filter(Boolean);
     return parts.length >= 2 ? parts : [];
+  }
+  function displayLabel(label) {
+    var named = splitNamedLabel(label);
+    return named ? named.name : label;
   }
   // 薬の候補表(js/drug-candidates.js)。読み込めていなければ候補表なしで動く。
   var DRUG_TABLE = (typeof DrugCandidates !== 'undefined' && DrugCandidates.table) || null;
@@ -478,7 +499,8 @@
       labelWrap.appendChild(emojiEl);
       var labelEl = document.createElement('label');
       labelEl.className = 'placeholder-label';
-      labelEl.textContent = label;
+      labelEl.textContent = displayLabel(label);
+      labelEl.setAttribute('data-label', label);
       labelWrap.appendChild(labelEl);
       field.appendChild(labelWrap);
 
@@ -495,7 +517,7 @@
       var clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'placeholder-clear';
-      clearBtn.setAttribute('aria-label', label + 'をクリア');
+      clearBtn.setAttribute('aria-label', displayLabel(label) + 'をクリア');
       clearBtn.title = 'クリア (Esc)';
       clearBtn.textContent = '\u2716';
       clearBtn.addEventListener('click', function () {
