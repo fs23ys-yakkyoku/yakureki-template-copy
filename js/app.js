@@ -406,6 +406,8 @@
     var parts = label.split(/[／\/]/).map(function (s) { return s.trim(); }).filter(Boolean);
     return parts.length >= 2 ? parts : [];
   }
+  // この名前のラベルの候補を押すと、ほかの候補も同じ順番のものが選ばれる
+  var LINKED_CHOICE_RE = /^薬剤名：/;
   function displayLabel(label) {
     var named = splitNamedLabel(label);
     return named ? named.name : label;
@@ -482,6 +484,19 @@
     state.placeholderColorIndex = {};
     labels.forEach(function (label, idx) { state.placeholderColorIndex[label] = idx; });
 
+    // 「薬剤名：A／B」の候補を押したら、同じ定型文の「／」候補で数が同じものも、同じ順番の候補を入れる。
+    // 例: 薬剤名でセレコキシブ(2番目)を押すと、回数と間隔も2番目の「1日2回を上限とし…」になる。
+    var inputsByLabel = {};
+    function linkedChoice(sourceLabel, index, count) {
+      labels.forEach(function (other) {
+        if (other === sourceLabel || candidatesByLabel[other]) return;
+        var list = splitSlashCandidates(other);
+        if (list.length !== count) return;
+        values[other] = list[index];
+        if (inputsByLabel[other]) inputsByLabel[other].value = list[index];
+      });
+    }
+
     labels.forEach(function (label) {
       if (values[label] === undefined) values[label] = '';
       // 候補: 薬剤名は見出しから、それ以外は ◯◯（造影CT／手術）のように「／」区切りなら選択肢として出す。
@@ -509,6 +524,7 @@
       input.className = 'placeholder-input';
       input.placeholder = PLACEHOLDER_INPUT_PLACEHOLDER_TEXT[label] || '内容を入力';
       input.value = values[label];
+      inputsByLabel[label] = input;
       input.addEventListener('input', function () {
         values[label] = input.value;
         refreshPreviews();
@@ -555,6 +571,9 @@
             chip.addEventListener('click', function () {
               input.value = c;
               values[label] = c;
+              if (list === candidates && LINKED_CHOICE_RE.test(label)) {
+                linkedChoice(label, list.indexOf(c), list.length);
+              }
               refreshPreviews();
             });
             chipsEl.appendChild(chip);
