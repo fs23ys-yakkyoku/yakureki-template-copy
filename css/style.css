@@ -1281,3 +1281,48 @@ pre {
   overflow-wrap: anywhere;
   line-height: 1.35;
 }
+
+/* スマホでは、◯◯を置換の枠と候補ボタンを画面の横幅いっぱいに近づける。
+   外側の余白(画面の端・白いカード・黄色い枠・候補ボタンの内側)を少しずつ詰めて、
+   長い文章の候補が何行にも折り返さないようにする。 */
+@media (max-width: 480px) {
+  .layout {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+
+  .detail-pane {
+    padding: 0.9rem 0.6rem;
+  }
+
+  .placeholder-inputs {
+    padding: 0.7rem 0.5rem;
+  }
+
+  .placeholder-field {
+    grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
+    padding: 0.25rem 0.6rem;
+  }
+
+  .placeholder-chip-numbered {
+    width: 100%;
+    padding: 0.5rem 0.7rem;
+  }
+}
+
+/* パソコンでは、◯◯を置換の枠の幅の上限(560px)を外し、右側の欄いっぱいに広げる。
+   画面全体の幅の上限も広げて、大きい画面では右側の欄(置換の枠とプレビュー)が広くなるようにする。
+   入力欄の名前の列は広がりすぎないよう上限を付ける。 */
+@media (min-width: 900px) {
+  .layout {
+    max-width: 1600px;
+  }
+
+  .placeholder-inputs {
+    max-width: none;
+  }
+
+  .placeholder-field {
+    grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr);
+  }
+}
