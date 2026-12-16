@@ -563,11 +563,24 @@
 
         var renderChips = function (list) {
           chipsEl.innerHTML = '';
-          list.forEach(function (c) {
+          // 候補が文章(「。」を含む)のときは、見分けやすいようにボタンに番号を付ける。
+          // 番号は表示だけで、薬歴に入る文には含めない。
+          var numbered = list.some(function (c) { return c.indexOf('。') !== -1; });
+          list.forEach(function (c, idx) {
             var chip = document.createElement('button');
             chip.type = 'button';
             chip.className = 'placeholder-chip';
-            chip.textContent = c;
+            if (numbered) {
+              chip.classList.add('placeholder-chip-numbered');
+              var num = document.createElement('span');
+              num.className = 'placeholder-chip-num';
+              num.setAttribute('aria-hidden', 'true');
+              num.textContent = String(idx + 1);
+              chip.appendChild(num);
+              chip.appendChild(document.createTextNode(c));
+            } else {
+              chip.textContent = c;
+            }
             chip.addEventListener('click', function () {
               input.value = c;
               values[label] = c;
