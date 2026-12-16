@@ -1153,7 +1153,8 @@ pre {
   padding: 0.25rem 0.9rem;
   background: var(--color-surface);
   border: 1px solid var(--color-yellow-border);
-  border-radius: 20px;
+  border-radius: 10px;
+  min-height: 44px;
 }
 
 .placeholder-field,
@@ -1178,23 +1179,40 @@ pre {
 }
 
 .placeholder-clear {
-  width: 20px;
-  height: 20px;
-  font-size: 0.65rem;
+  width: 28px;
+  height: 28px;
+  font-size: 0.7rem;
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 
+/* 候補ボタン・分類の選択は、角を少し丸めた四角にして押しやすい高さにする */
 .placeholder-chip {
-  padding: 0.2rem 0.7rem;
+  min-height: 40px;
+  padding: 0.4rem 0.9rem;
   border-color: var(--color-yellow-border);
+  border-radius: 8px;
 }
 
-/* プレビュー内のマーカーはピル形に */
+.placeholder-class-select {
+  min-height: 40px;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+}
+
+/* iPhoneで入力欄を押したときに画面が拡大されないよう、スマホでは文字を16pxにする */
+@media (max-width: 480px) {
+  .placeholder-input,
+  .placeholder-class-select {
+    font-size: 16px;
+  }
+}
+
+/* プレビュー内のマーカーも角を少し丸めた四角に */
 .placeholder-empty,
 .placeholder-filled {
-  padding: 0.05em 0.55em;
-  border-radius: 12px;
+  padding: 0.05em 0.45em;
+  border-radius: 5px;
   border: 1px solid transparent;
 }
 .placeholder-empty.ph-c0, .placeholder-filled.ph-c0 { border-color: #f0d67a; }
