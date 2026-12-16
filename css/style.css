@@ -1309,3 +1309,20 @@ pre {
     padding: 0.5rem 0.7rem;
   }
 }
+
+/* パソコンでは、◯◯を置換の枠の幅の上限(560px)を外し、右側の欄いっぱいに広げる。
+   画面全体の幅の上限も広げて、大きい画面では右側の欄(置換の枠とプレビュー)が広くなるようにする。
+   入力欄の名前の列は広がりすぎないよう上限を付ける。 */
+@media (min-width: 900px) {
+  .layout {
+    max-width: 1600px;
+  }
+
+  .placeholder-inputs {
+    max-width: none;
+  }
+
+  .placeholder-field {
+    grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr);
+  }
+}
