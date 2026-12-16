@@ -1186,17 +1186,19 @@ pre {
   color: var(--color-accent);
 }
 
-/* 候補ボタン・分類の選択は、角を少し丸めた四角にして押しやすい高さにする */
+/* 候補ボタン・分類の選択は、角を少し丸めた四角にして、押しやすい高さと横幅にする */
 .placeholder-chip {
   min-height: 40px;
-  padding: 0.4rem 0.9rem;
+  min-width: 5rem;
+  padding: 0.4rem 1.4rem;
   border-color: var(--color-yellow-border);
   border-radius: 8px;
+  text-align: center;
 }
 
 .placeholder-class-select {
   min-height: 40px;
-  padding: 0.35rem 0.6rem;
+  padding: 0.35rem 1rem;
   border-radius: 8px;
 }
 
