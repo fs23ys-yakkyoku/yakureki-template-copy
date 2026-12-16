@@ -1299,8 +1299,9 @@ pre {
     padding: 0.7rem 0.5rem;
   }
 
+  /* 名前の列は名前の長さだけにして(長い名前は45%までで折り返す)、入力する部分を広くする */
   .placeholder-field {
-    grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
     padding: 0.25rem 0.6rem;
   }
 
