@@ -363,6 +363,7 @@
       var b = blocks[Number(pres[i].dataset.blockIndex)];
       if (b) pres[i].innerHTML = renderBlockHtml(b.block, blockValuesFor(b));
     }
+    updateCopyButtons();
   }
 
   // ◯◯を含むブロックだけ、共通の入力値を使って置換・ハイライトする。
@@ -511,6 +512,7 @@
 
       var field = document.createElement('div');
       field.className = 'placeholder-field ' + phColorClass(label);
+      field.setAttribute('data-label', label);
 
       var labelWrap = document.createElement('div');
       labelWrap.className = 'placeholder-label-wrap';
@@ -735,6 +737,14 @@
       return;
     }
 
+    // 定型文が1つのときは、コピーボタンを◯◯の欄より上に置く(パソコンでは右の欄の上に固定)。
+    // 配下の定型文をまとめて表示するときは、今までどおり各定型文の上に置く。
+    if (blocks.length === 1) {
+      var bar = buildCopyRowEl(0);
+      bar.classList.add('detail-copy-bar');
+      detailPaneEl.appendChild(bar);
+    }
+
     var phBlocks = blocks.filter(function (b) { return TemplateParser.extractPlaceholders(b.block).length > 0; });
     if (phBlocks.length > 0) detailPaneEl.appendChild(buildPlaceholderInputsEl(phBlocks));
 
@@ -752,13 +762,7 @@
       var pre = document.createElement('pre');
       pre.dataset.blockIndex = String(i);
 
-      var copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'copy-btn';
-      copyBtn.dataset.action = 'copy';
-      copyBtn.dataset.blockIndex = String(i);
-      copyBtn.textContent = 'コピー';
-      blockWrap.appendChild(copyBtn);
+      if (blocks.length > 1) blockWrap.appendChild(buildCopyRowEl(i));
 
       pre.className = 'preview-text';
       pre.innerHTML = renderBlockHtml(b.block, blockValuesFor(b));
@@ -766,6 +770,99 @@
 
       detailPaneEl.appendChild(blockWrap);
     });
+    updateCopyButtons();
+  }
+
+  // コピーボタンの行: [コピー] [このままコピー(未入力があるときだけ)] (未入力の欄の名前)
+  function buildCopyRowEl(blockIndex) {
+    var row = document.createElement('div');
+    row.className = 'copy-row';
+    row.dataset.blockIndex = String(blockIndex);
+
+    var copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'copy-btn';
+    copyBtn.dataset.action = 'copy';
+    copyBtn.dataset.blockIndex = String(blockIndex);
+    copyBtn.textContent = 'コピー';
+    row.appendChild(copyBtn);
+
+    var anywayBtn = document.createElement('button');
+    anywayBtn.type = 'button';
+    anywayBtn.className = 'copy-anyway-btn';
+    anywayBtn.dataset.action = 'copy-anyway';
+    anywayBtn.dataset.blockIndex = String(blockIndex);
+    anywayBtn.textContent = 'このままコピー';
+    anywayBtn.hidden = true;
+    row.appendChild(anywayBtn);
+
+    var note = document.createElement('span');
+    note.className = 'copy-pending-note';
+    row.appendChild(note);
+    return row;
+  }
+
+  // ブロックの中で、まだ入れていない◯◯の名前(重複なし・出てくる順)。
+  function unfilledLabelsOf(block) {
+    var seen = {};
+    var out = [];
+    TemplateParser.buildPlaceholderSegments(block.block, state.placeholderValues).forEach(function (seg) {
+      if (seg.type !== 'empty' || seen[seg.label]) return;
+      seen[seg.label] = true;
+      out.push(seg.label);
+    });
+    return out;
+  }
+
+  // コピーボタンの表示を、今の入力に合わせる。
+  // 未入力があれば「未入力 あとN」と出し、「このままコピー」と未入力の欄の名前を出す。
+  function updateCopyButtons() {
+    var h = state.selectedId ? findHeading(state.selectedId) : null;
+    var blocks = (h && h.effectiveBlocks) || [];
+    var missingAll = {};
+    var rows = detailPaneEl.querySelectorAll('.copy-row');
+    for (var i = 0; i < rows.length; i++) {
+      var b = blocks[Number(rows[i].dataset.blockIndex)];
+      if (!b) continue;
+      var missing = unfilledLabelsOf(b);
+      missing.forEach(function (l) { missingAll[l] = true; });
+      var btn = rows[i].querySelector('.copy-btn');
+      if (!btn._copyFeedbackTimer) {
+        btn.textContent = missing.length ? '未入力 あと' + missing.length : 'コピー';
+        btn.classList.toggle('copy-btn-pending', missing.length > 0);
+        btn.title = missing.length ? '押すと、まだ入れていない欄に移動します' : '';
+      }
+      rows[i].querySelector('.copy-anyway-btn').hidden = missing.length === 0;
+      rows[i].querySelector('.copy-pending-note').textContent = missing.length
+        ? '（' + missing.map(displayLabel).join('・') + '）'
+        : '';
+    }
+    // 入れ終わった欄の「未入力」の色を消す
+    var marked = detailPaneEl.querySelectorAll('.placeholder-field.is-missing');
+    for (var j = 0; j < marked.length; j++) {
+      if (!missingAll[marked[j].getAttribute('data-label')]) marked[j].classList.remove('is-missing');
+    }
+  }
+
+  // 未入力の欄に色を付け、最初の欄まで移動して入力できるようにする。
+  function goToMissingFields(labels) {
+    var fields = detailPaneEl.querySelectorAll('.placeholder-field[data-label]');
+    var first = null;
+    for (var i = 0; i < fields.length; i++) {
+      if (labels.indexOf(fields[i].getAttribute('data-label')) === -1) continue;
+      fields[i].classList.remove('is-missing');
+      void fields[i].offsetWidth; // 色の点滅をもう一度出すため
+      fields[i].classList.add('is-missing');
+      if (!first) first = fields[i];
+    }
+    if (!first) return;
+    first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    var focusEl = first.querySelector('.placeholder-input:not([hidden])');
+    if (!focusEl || !focusEl.isConnected || first.classList.contains('placeholder-field-select')) {
+      var next = first.nextElementSibling;
+      focusEl = next && next.classList.contains('placeholder-candidates') ? next.querySelector('.placeholder-chip') : null;
+    }
+    if (focusEl) focusEl.focus({ preventScroll: true });
   }
 
   // H1見出しを区切りとして、以降(次のH1が現れるまで)の見出しをその配下として
@@ -1348,10 +1445,12 @@
     }
     btn.textContent = 'コピーしました!✅';
     btn.classList.add('copy-btn-success');
+    btn.classList.remove('copy-btn-pending');
     btn._copyFeedbackTimer = setTimeout(function () {
       btn.textContent = btn._copyFeedbackOriginalText;
       btn.classList.remove('copy-btn-success');
       btn._copyFeedbackTimer = null;
+      updateCopyButtons(); // 未入力のままコピーしたときは「未入力 あとN」の表示に戻す
     }, 1000);
   }
 
@@ -1360,15 +1459,17 @@
       backToList();
       return;
     }
-    var actionEl = e.target.closest('[data-action="copy"]');
+    var actionEl = e.target.closest('[data-action="copy"], [data-action="copy-anyway"]');
     if (!actionEl) return;
-    copyBlockByButton(actionEl, false);
+    copyBlockByButton(actionEl, actionEl.dataset.action === 'copy-anyway' ? 'anyway' : 'button');
   });
 
   // コピーボタン(data-block-index付き)のブロックを、今の入力値で置換してコピーする。
-  // autoCopy: 候補を選んだときの自動コピー。未入力の◯◯が残っていればコピーせず false を返す。
+  // mode: 'button' コピーボタン。未入力の◯◯が残っていればコピーせず、その欄に移動する。
+  //       'anyway' 「このままコピー」。未入力の◯◯は◯◯のままコピーする。
+  //       'auto'   候補を選んだときの自動コピー。未入力が残っていれば何もしない。
   // 戻り値: コピーを始めたら Promise、始めなかったら false。
-  function copyBlockByButton(actionEl, autoCopy) {
+  function copyBlockByButton(actionEl, mode) {
     var heading = state.selectedId ? findHeading(state.selectedId) : null;
     var blockIndex = Number(actionEl.dataset.blockIndex);
     var targetBlock = heading && heading.effectiveBlocks && heading.effectiveBlocks[blockIndex];
@@ -1378,17 +1479,19 @@
     var placeholderValues = state.placeholderValues;
     var textToCopy = targetBlock.block;
     if (hasPlaceholders) {
-      if (TemplateParser.hasUnfilledPlaceholder(targetBlock.block, placeholderValues)) {
-        if (autoCopy) return false;
-        var proceed = window.confirm('未入力の◯◯が残っています。このままコピーしますか？');
-        if (!proceed) return false;
+      var missing = unfilledLabelsOf(targetBlock);
+      if (missing.length && mode === 'auto') return false;
+      if (missing.length && mode !== 'anyway') {
+        goToMissingFields(missing);
+        return false;
       }
       textToCopy = TemplateParser.applyPlaceholders(targetBlock.block, placeholderValues);
     }
 
     return copyText(textToCopy).then(function () {
       setStatus('「' + targetBlock.title + '」の内容をコピーしました。', 'success');
-      showCopyFeedback(actionEl);
+      var row = actionEl.closest('.copy-row');
+      showCopyFeedback((row && row.querySelector('.copy-btn')) || actionEl);
       // 入力値はコピー後も残す(消すのは×ボタン/Escキー、または別のテンプレートへの移動時)。
       return true;
     }).catch(function () {
@@ -1408,7 +1511,7 @@
     for (var i = 0; i < btns.length; i++) {
       var b = heading.effectiveBlocks[Number(btns[i].dataset.blockIndex)];
       if (!b || TemplateParser.extractPlaceholders(b.block).indexOf(label) === -1) continue;
-      var p = copyBlockByButton(btns[i], true);
+      var p = copyBlockByButton(btns[i], 'auto');
       if (p) started.push(p);
     }
     return started;
