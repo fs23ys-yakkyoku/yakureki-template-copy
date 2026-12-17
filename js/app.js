@@ -60,6 +60,8 @@
   var viewTabButtons = Array.prototype.slice.call(document.querySelectorAll('.view-tab'));
   var indexSubtabsEl = document.getElementById('indexSubtabs');
   var indexSubtabButtons = Array.prototype.slice.call(document.querySelectorAll('.index-subtab'));
+  var layoutEl = document.querySelector('.layout');
+  var appHeaderEl = document.querySelector('.app-header');
 
   // ヘッダーが常時メッセージで埋まらないよう、取り込み成功時などの通知は
   // 表示しない(コピー操作はボタン側の一時フィードバックで十分なため)。
@@ -676,6 +678,12 @@
     if (h.breadcrumb && h.breadcrumb.length) {
       breadcrumbHtml = '<div class="detail-breadcrumb">' + buildBreadcrumbHtml(h.breadcrumb, query) + '</div>';
     }
+    // スマホで定型文を画面いっぱいに表示しているときに、一覧へ戻るボタン(パソコンでは表示しない)。
+    var backBar = document.createElement('div');
+    backBar.className = 'detail-back-bar';
+    backBar.innerHTML = '<button type="button" class="detail-back-btn" data-action="back-to-list">← 一覧に戻る</button>';
+    detailPaneEl.appendChild(backBar);
+
     header.innerHTML =
       breadcrumbHtml +
       '<div class="detail-header-main">' +
@@ -702,7 +710,7 @@
       var emptyPre = document.createElement('pre');
       emptyPre.className = 'preview-text';
       emptyPre.textContent = h.tooManyToAggregate
-        ? '(この見出しの配下には項目が多数あるため、まとめて表示できません。左の一覧から個別の項目を選択してください。)'
+        ? '(この見出しの配下には項目が多数あるため、まとめて表示できません。一覧から個別の項目を選択してください。)'
         : '(この見出しにはコピー対象の本文がありません)';
       detailPaneEl.appendChild(emptyPre);
       return;
@@ -1009,15 +1017,88 @@
     });
   }
 
+  // ===== スマホ: 定型文を画面いっぱいに表示し、「← 一覧に戻る」で元の位置に戻す =====
+  // 一覧と定型文を1画面ずつ切り替える。開くときに一覧のスクロール位置を覚えておき、
+  // 戻るときにその位置へ戻す。スマホの「戻る」操作(ジェスチャー・戻るボタン)でも一覧に戻れるよう、
+  // 開くときにブラウザの履歴を1つ積む。
+  var MOBILE_QUERY = '(max-width: 899px)';
+  var DETAIL_HISTORY_KEY = 'yakurekiDetailOpen';
+  var mobileDetail = { open: false, listScrollY: 0, pushedHistory: false };
+
+  function isMobileLayout() {
+    return !!(window.matchMedia && window.matchMedia(MOBILE_QUERY).matches);
+  }
+
+  function openMobileDetail() {
+    if (!mobileDetail.open) {
+      mobileDetail.listScrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+      mobileDetail.open = true;
+      layoutEl.classList.add('is-detail-open');
+      if (window.history && window.history.pushState) {
+        try {
+          var st = {};
+          st[DETAIL_HISTORY_KEY] = true;
+          window.history.pushState(st, '');
+          mobileDetail.pushedHistory = true;
+        } catch (err) { mobileDetail.pushedHistory = false; }
+      }
+    }
+    window.scrollTo(0, 0);
+  }
+
+  // 一覧に戻す(選んだ見出しの色はそのまま残し、どこを見ていたか分かるようにする)。
+  function closeMobileDetail() {
+    if (!mobileDetail.open) return;
+    mobileDetail.open = false;
+    mobileDetail.pushedHistory = false;
+    layoutEl.classList.remove('is-detail-open');
+    window.scrollTo(0, mobileDetail.listScrollY);
+  }
+
+  function backToList() {
+    if (mobileDetail.pushedHistory) {
+      window.history.back(); // popstate で closeMobileDetail() が呼ばれる
+    } else {
+      closeMobileDetail();
+    }
+  }
+
+  window.addEventListener('popstate', function () {
+    closeMobileDetail();
+  });
+
+  // 再読み込み直後に、前に積んだ履歴が残っていたら消しておく(1回目の「戻る」が空振りしないように)。
+  if (window.history && window.history.state && window.history.state[DETAIL_HISTORY_KEY]) {
+    try { window.history.replaceState(null, ''); } catch (err) { /* ignore */ }
+  }
+
+  // 「← 一覧に戻る」をヘッダーのすぐ下に固定するため、ヘッダーの高さをCSSに渡す。
+  function updateHeaderHeightVar() {
+    if (!appHeaderEl) return;
+    document.documentElement.style.setProperty('--app-header-h', appHeaderEl.offsetHeight + 'px');
+  }
+  updateHeaderHeightVar();
+  window.addEventListener('resize', updateHeaderHeightVar);
+  if (window.ResizeObserver && appHeaderEl) {
+    new ResizeObserver(updateHeaderHeightVar).observe(appHeaderEl);
+  }
+
   function selectHeading(id) {
+    var mobile = isMobileLayout();
+    // スマホで、一覧に戻ったあと同じ見出しをもう一度押したときは、選択を外さずに開き直す
+    // (入力した値もそのまま残す)。
+    if (mobile && state.selectedId === id) {
+      openMobileDetail();
+      return;
+    }
     state.selectedId = state.selectedId === id ? null : id;
     // 別のテンプレートに移動したら◯◯自動入力の入力値は引き継がない。
     state.placeholderValues = {};
     render();
     renderDetailPane();
     detailPaneEl.scrollTop = 0;
-    if (state.selectedId && window.matchMedia('(max-width: 899px)').matches) {
-      detailPaneEl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (state.selectedId && mobile) {
+      openMobileDetail();
     }
   }
 
@@ -1142,6 +1223,10 @@
   }
 
   detailPaneEl.addEventListener('click', function (e) {
+    if (e.target.closest('[data-action="back-to-list"]')) {
+      backToList();
+      return;
+    }
     var actionEl = e.target.closest('[data-action="copy"]');
     if (!actionEl) return;
     var heading = state.selectedId ? findHeading(state.selectedId) : null;
