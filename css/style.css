@@ -1528,3 +1528,74 @@ pre {
 .heading-list > .search-group-label:first-child {
   margin-top: 0.2rem;
 }
+
+/* コピーボタンの行: [コピー] [このままコピー] (未入力の欄の名前) */
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.copy-row .copy-btn {
+  margin-bottom: 0;
+}
+
+/* 未入力の◯◯があるときのコピーボタン(押すと、その欄に移動する) */
+.copy-btn.copy-btn-pending {
+  background: var(--color-yellow-bg);
+  color: var(--color-yellow-text);
+  border: 2px solid var(--color-yellow-border);
+  box-shadow: none;
+}
+
+.copy-anyway-btn {
+  padding: 0.45rem 1rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 24px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.copy-anyway-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.copy-pending-note {
+  font-size: 0.82rem;
+  color: var(--color-muted);
+}
+
+/* 定型文が1つのときのコピーボタンの行(◯◯の欄より上) */
+.detail-copy-bar {
+  margin-bottom: 0.9rem;
+}
+
+/* パソコンでは、右の欄をスクロールしてもコピーボタンの行が上に見えるように固定する */
+@media (min-width: 900px) {
+  .detail-copy-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: -0.6rem -1.4rem 0.9rem;
+    padding: 0.6rem 1.4rem;
+    background: var(--color-card-bg);
+    border-bottom: 1px solid var(--color-border);
+  }
+}
+
+/* コピーボタンを押したとき、まだ入れていない欄に色を付ける */
+.placeholder-field.is-missing {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 3px var(--color-error-bg);
+  animation: placeholder-missing-blink 0.9s ease 2;
+}
+
+@keyframes placeholder-missing-blink {
+  50% { box-shadow: 0 0 0 6px var(--color-error-bg); }
+}
