@@ -382,10 +382,9 @@
     var inputs = detailPaneEl.querySelectorAll('.placeholder-input');
     if (!inputs.length) return;
     var focused = e.target && e.target.classList && e.target.classList.contains('placeholder-input') ? e.target : null;
-    var labels = detailPaneEl.querySelectorAll('.placeholder-label');
     for (var i = 0; i < inputs.length; i++) {
       if (focused && inputs[i] !== focused) continue;
-      clearField(labels[i].getAttribute('data-label') || labels[i].textContent, inputs[i]);
+      clearField(inputs[i].getAttribute('data-label'), inputs[i]);
     }
   });
   // ◯◯（患者の言葉：文A／文B）のように「名前：候補／候補」と書いたときは、
@@ -519,9 +518,16 @@
       labelWrap.appendChild(labelEl);
       field.appendChild(labelWrap);
 
+      var withPicker = !!drugPickerLabels[label] && DRUG_CLASSES.length > 0;
+      // 候補が文章(「。」を含む)だけのときは、文字を打ち込まず候補から選ぶだけにする(入力欄を出さない)。
+      // 例: Do 体調変化ないの「患者の言葉」。
+      var selectOnly = candidates.length > 0 && !withPicker
+        && candidates.some(function (c) { return c.indexOf('。') !== -1; });
+
       var input = document.createElement('input');
       input.type = 'text';
       input.className = 'placeholder-input';
+      input.setAttribute('data-label', label);
       input.placeholder = PLACEHOLDER_INPUT_PLACEHOLDER_TEXT[label] || '内容を入力';
       input.value = values[label];
       inputsByLabel[label] = input;
@@ -543,13 +549,37 @@
 
       var inputWrap = document.createElement('div');
       inputWrap.className = 'placeholder-input-wrap';
-      inputWrap.appendChild(input);
+      // 選ぶだけの欄: 入力欄の代わりに、選んだ番号を表示する(×で選び直せる)
+      var selectedNoteEl = null;
+      var chipEls = [];
+      var markSelected = function () {
+        if (!selectOnly) return;
+        chipEls.forEach(function (ch) {
+          var on = ch.getAttribute('data-value') === values[label];
+          ch.classList.toggle('is-selected', on);
+          ch.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (selectedNoteEl) {
+          var idx = candidates.indexOf(values[label]);
+          selectedNoteEl.textContent = idx >= 0 ? (idx + 1) + ' を選択中' : '下の候補から選ぶ';
+          selectedNoteEl.classList.toggle('is-empty', idx < 0);
+          clearBtn.hidden = idx < 0;
+        }
+      };
+      if (selectOnly) {
+        field.classList.add('placeholder-field-select');
+        selectedNoteEl = document.createElement('span');
+        selectedNoteEl.className = 'placeholder-selected-note';
+        inputWrap.appendChild(selectedNoteEl);
+        clearBtn.addEventListener('click', function () { markSelected(); });
+      } else {
+        inputWrap.appendChild(input);
+      }
       inputWrap.appendChild(clearBtn);
       field.appendChild(inputWrap);
 
       wrap.appendChild(field);
 
-      var withPicker = !!drugPickerLabels[label] && DRUG_CLASSES.length > 0;
       if (candidates.length > 0 || withPicker) {
         var row = document.createElement('div');
         row.className = 'placeholder-candidates';
@@ -563,6 +593,7 @@
 
         var renderChips = function (list) {
           chipsEl.innerHTML = '';
+          chipEls = [];
           // 候補が文章(「。」を含む)のときは、見分けやすいようにボタンに番号を付ける。
           // 番号は表示だけで、薬歴に入る文には含めない。
           var numbered = list.some(function (c) { return c.indexOf('。') !== -1; });
@@ -581,9 +612,12 @@
             } else {
               chip.textContent = c;
             }
+            chip.setAttribute('data-value', c);
+            chipEls.push(chip);
             chip.addEventListener('click', function () {
               input.value = c;
               values[label] = c;
+              markSelected();
               if (list === candidates && LINKED_CHOICE_RE.test(label)) {
                 linkedChoice(label, list.indexOf(c), list.length);
               }
@@ -591,6 +625,7 @@
             });
             chipsEl.appendChild(chip);
           });
+          markSelected();
         };
         renderChips(candidates);
 
