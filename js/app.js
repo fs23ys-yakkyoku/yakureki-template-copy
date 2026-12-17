@@ -712,6 +712,13 @@
       '</div>';
     detailPaneEl.appendChild(header);
 
+    // 状況(🟠副作用ありなど)の見出しそのものの本文は、【使い方】【振り分けルール】の説明。
+    // 薬歴に貼るものではないので、◯◯の欄やコピーボタンを出さず、読むための表示にする。
+    if (isUsageNoteHeading(h)) {
+      detailPaneEl.appendChild(buildUsageNoteEl(h.block));
+      return;
+    }
+
     var blocks = h.effectiveBlocks || [];
     var isOwn = blocks.length === 1 && blocks[0].id === h.id;
 
@@ -968,6 +975,7 @@
       if (isExpanded) {
         var body = document.createElement('ul');
         body.className = 'group-body';
+        if (isUsageNoteHeading(g.heading)) body.appendChild(buildUsageNoteItemEl(g.heading));
         appendGroupItems(body, g.items);
         card.appendChild(body);
       }
@@ -1004,6 +1012,62 @@
       if (!sectionOpen) continue;
       body.appendChild(buildHeadingItemEl(h, ''));
     }
+  }
+
+  // 状況(H1見出し)そのものに本文(【使い方】【振り分けルール】)があるか
+  function isUsageNoteHeading(h) {
+    return !!(h && h.level === 1 && h.block && String(h.block).trim());
+  }
+
+  // 状況を開いたとき、いちばん上に出す「📘 使い方（振り分けルール）」の行。押すと右の欄に説明が出る。
+  function buildUsageNoteItemEl(h, inSearch) {
+    var li = document.createElement('li');
+    var selected = state.selectedId === h.id;
+    li.className = 'heading-item level-2 usage-note-item' + (inSearch ? ' search-result' : '') + (selected ? ' selected' : '');
+    li.dataset.id = h.id;
+    var row = document.createElement('div');
+    row.className = 'heading-row usage-note-row';
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    row.dataset.action = 'select';
+    row.innerHTML =
+      '<span class="usage-note-icon" aria-hidden="true">📘</span>' +
+      '<span class="heading-title">使い方（振り分けルール）</span>';
+    li.appendChild(row);
+    return li;
+  }
+
+  // 【使い方】の説明を、行ごとに読みやすく表示する。行頭の【〜】は見出しとして色を付ける。
+  function buildUsageNoteEl(text) {
+    var wrap = document.createElement('div');
+    wrap.className = 'usage-note';
+    var lead = document.createElement('p');
+    lead.className = 'usage-note-lead';
+    lead.textContent = '📘 この状況の使い方と振り分けルールです（薬歴に貼るものではありません）。';
+    wrap.appendChild(lead);
+    String(text).split(/\r?\n/).forEach(function (line) {
+      line = line.replace(/\s+$/, '');
+      if (!line.trim()) return;
+      var p = document.createElement('p');
+      p.className = 'usage-note-line';
+      var m = /^\s*(【[^】]+】)(.*)$/.exec(line);
+      if (m) {
+        var tag = document.createElement('span');
+        tag.className = 'usage-note-tag';
+        tag.textContent = m[1];
+        p.appendChild(tag);
+        if (m[2].trim()) {
+          p.appendChild(document.createTextNode(m[2].trim()));
+        } else {
+          p.classList.add('usage-note-heading');
+        }
+      } else {
+        p.textContent = line.trim();
+      }
+      wrap.appendChild(p);
+    });
+    return wrap;
   }
 
   function buildSectionItemEl(h, isOpen, templateCount) {
@@ -1081,7 +1145,8 @@
         '<span class="search-group-count">' + g.count + '件</span>';
       frag.appendChild(labelLi);
       g.titleHits.concat(g.crumbHits, g.notes).forEach(function (h) {
-        frag.appendChild(buildHeadingItemEl(h, query, true, true));
+        // 状況そのものの【使い方】は、一覧と同じ「📘 使い方（振り分けルール）」の行で出す
+        frag.appendChild(isUsageNoteHeading(h) ? buildUsageNoteItemEl(h, true) : buildHeadingItemEl(h, query, true, true));
       });
     });
     listEl.appendChild(frag);

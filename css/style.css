@@ -1599,3 +1599,55 @@ pre {
 @keyframes placeholder-missing-blink {
   50% { box-shadow: 0 0 0 6px var(--color-error-bg); }
 }
+
+/* 状況を開いたときの「📘 使い方（振り分けルール）」の行 */
+.usage-note-row {
+  gap: 0.5rem;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+}
+
+.usage-note-row .heading-title {
+  font-size: 0.88rem;
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.usage-note-icon {
+  flex-shrink: 0;
+}
+
+/* 右の欄の【使い方】【振り分けルール】の説明(読むだけ。コピーボタンなし) */
+.usage-note {
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.usage-note-lead {
+  margin: 0 0 0.8rem;
+  font-size: 0.82rem;
+  color: var(--color-muted);
+}
+
+.usage-note-line {
+  margin: 0 0 0.45rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.usage-note-heading {
+  margin-top: 0.8rem;
+}
+
+.usage-note-line:first-of-type.usage-note-heading,
+.usage-note-lead + .usage-note-heading {
+  margin-top: 0;
+}
+
+.usage-note-tag {
+  font-weight: 700;
+  color: var(--color-accent);
+}
