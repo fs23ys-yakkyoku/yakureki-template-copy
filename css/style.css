@@ -1343,6 +1343,11 @@ pre {
   color: var(--color-muted);
 }
 
+/* 候補を押してすぐコピーできたときは、緑で「コピーしました」と出す */
+.placeholder-selected-note.is-copied {
+  color: var(--color-success);
+}
+
 .placeholder-chip.is-selected {
   background: var(--color-accent-soft);
   border-color: var(--color-accent);
