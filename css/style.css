@@ -1409,3 +1409,117 @@ pre {
     padding: 0.5rem 0.6rem;
   }
 }
+
+/* ===== 階層ブラウズ: 小場面ごとに折りたたむ =====
+   グループ(🟠DOなど)を開いたときは、すぐ下の小場面(体調・症状・数字安定 など)だけを並べ、
+   押すと中の定型文が開く。右に中の定型文の件数を出す。 */
+.section-row {
+  flex-wrap: nowrap;
+}
+
+.section-row .chevron {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-muted);
+  transition: transform 0.15s ease;
+}
+
+.section-item.expanded .section-row .chevron {
+  transform: rotate(90deg);
+}
+
+.section-row .heading-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.section-count {
+  flex: none;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+}
+
+.section-item.expanded > .section-row {
+  background: var(--color-accent-soft);
+}
+
+/* ===== 検索結果: 状況ごとにまとめる ===== */
+.search-filter-bar {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+}
+
+.search-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 38px;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.search-filter-chip:hover {
+  border-color: var(--color-accent);
+}
+
+.search-filter-chip.is-active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
+}
+
+.search-filter-count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+.search-filter-chip.is-active .search-filter-count {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.search-group-label {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.2rem 0 0.6rem;
+  padding: 0 0.2rem 0.4rem;
+  border-bottom: 2px solid var(--color-border);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.search-filter-bar + .search-group-label {
+  margin-top: 0.2rem;
+}
+
+.search-group-title {
+  display: inline-flex;
+  align-items: center;
+}
+
+.search-group-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+.heading-list > .search-group-label:first-child {
+  margin-top: 0.2rem;
+}

@@ -15,6 +15,10 @@
     selectedId: null,
     filter: '',
     expandedGroupIds: {},
+    // 階層ブラウズで開いている小場面(グループのすぐ下の見出し)。
+    expandedSectionIds: {},
+    // 検索結果を状況(🟠DOなど)で絞り込んでいるときの、その状況の見出しid。nullなら全部。
+    searchGroupFilter: null,
     view: 'tree',       // 'tree' | 'index'
     indexMode: 'drug',  // 'drug' | 'category' (viewが'index'の時のみ有効)
     drugGroups: [],
@@ -307,7 +311,7 @@
     return null;
   }
 
-  function buildHeadingItemEl(h, query, withBreadcrumb) {
+  function buildHeadingItemEl(h, query, withBreadcrumb, skipTopCrumb) {
     var li = document.createElement('li');
     var visualLevel = h.depth || h.level;
     li.className = 'heading-item level-' + visualLevel +
@@ -322,8 +326,10 @@
     row.setAttribute('aria-pressed', state.selectedId === h.id ? 'true' : 'false');
     row.dataset.action = 'select';
     var breadcrumbHtml = '';
-    if (withBreadcrumb && h.breadcrumb && h.breadcrumb.length) {
-      breadcrumbHtml = '<span class="heading-breadcrumb">' + buildBreadcrumbHtml(h.breadcrumb, query, true) + '</span>';
+    // 検索結果は状況(🟠DOなど)ごとにまとめて見出しを付けるため、パンくずの先頭(状況名)は省く。
+    var crumbs = (h.breadcrumb || []).slice(skipTopCrumb ? 1 : 0);
+    if (withBreadcrumb && crumbs.length) {
+      breadcrumbHtml = '<span class="heading-breadcrumb">' + buildBreadcrumbHtml(crumbs, query, true) + '</span>';
     }
     // 検索結果一覧では絵文字アイコン(🟠🔵など)を出さず、見出し本文をそのまま大きく太字で見せる。
     var titleHtml = withBreadcrumb
@@ -818,19 +824,7 @@
     }
 
     if (query) {
-      var filtered = state.headings.filter(function (h) {
-        return headingMatchesQuery(h, query);
-      });
-      if (filtered.length === 0) {
-        emptyEl.textContent = '「' + query + '」に一致する見出しが見つかりません。';
-        return;
-      }
-      emptyEl.textContent = '';
-      var frag = document.createDocumentFragment();
-      filtered.forEach(function (h) {
-        frag.appendChild(buildHeadingItemEl(h, query, true));
-      });
-      listEl.appendChild(frag);
+      renderSearchResults(query);
       return;
     }
 
@@ -864,9 +858,7 @@
       if (isExpanded) {
         var body = document.createElement('ul');
         body.className = 'group-body';
-        g.items.forEach(function (h) {
-          body.appendChild(buildHeadingItemEl(h, ''));
-        });
+        appendGroupItems(body, g.items);
         card.appendChild(body);
       }
 
@@ -874,6 +866,115 @@
     });
 
     listEl.appendChild(groupFrag);
+  }
+
+  // グループ(🟠DOなど)を開いたときの中身。グループのすぐ下の見出し(小場面: 体調・症状・数字安定、
+  // 🛡️副作用なし など)のうち、配下に見出しがあるものは折りたたんだ行にして、押すと中が開く。
+  // 配下に見出しが無い小場面(それ自体が定型文)は、今までどおり選べる行のまま。
+  function appendGroupItems(body, items) {
+    var sectionOpen = true;
+    for (var k = 0; k < items.length; k++) {
+      var h = items[k];
+      if (h.depth <= 2) {
+        var templateCount = 0;
+        var hasChildren = false;
+        for (var j = k + 1; j < items.length && items[j].depth > h.depth; j++) {
+          hasChildren = true;
+          if (items[j].block) templateCount++;
+        }
+        if (hasChildren) {
+          sectionOpen = !!state.expandedSectionIds[h.id];
+          body.appendChild(buildSectionItemEl(h, sectionOpen, templateCount));
+          continue;
+        }
+        sectionOpen = true;
+        body.appendChild(buildHeadingItemEl(h, ''));
+        continue;
+      }
+      if (!sectionOpen) continue;
+      body.appendChild(buildHeadingItemEl(h, ''));
+    }
+  }
+
+  function buildSectionItemEl(h, isOpen, templateCount) {
+    var li = document.createElement('li');
+    li.className = 'heading-item level-' + (h.depth || h.level) + ' section-item' + (isOpen ? ' expanded' : '');
+    li.dataset.sectionId = h.id;
+    var row = document.createElement('div');
+    row.className = 'heading-row section-row';
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    row.dataset.action = 'toggle-section';
+    row.innerHTML =
+      '<span class="chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M9 6l8 6-8 6V6z"/></svg></span>' +
+      '<span class="heading-title">' + renderTitleHtml(h.title, '') + '</span>' +
+      '<span class="section-count">' + templateCount + '件</span>';
+    li.appendChild(row);
+    return li;
+  }
+
+  // 検索結果: 本文(定型文)がある見出しだけを出し、状況(🟠DOなど)ごとにまとめて件数を付ける。
+  // 本文の無い見出し(分類だけの行)は、配下の定型文が結果に出ているので重ねて出さない。
+  // 状況が2つ以上にまたがるときは、上に状況で絞り込むボタンを並べる。
+  // 同じ状況の中では、見出しそのものに検索語を含むものを先に、上の階層の名前だけで一致したものを後に並べる。
+  function renderSearchResults(query) {
+    var q = normalizeForSearch(query);
+    var groups = [];
+    var groupById = {};
+    state.headings.forEach(function (h) {
+      if (!h.block || !headingMatchesQuery(h, query)) return;
+      var top = (h.ancestors && h.ancestors.length) ? h.ancestors[0] : { id: h.id, title: h.title };
+      var g = groupById[top.id];
+      if (!g) {
+        g = { id: top.id, title: top.title, titleHits: [], crumbHits: [], notes: [] };
+        groupById[top.id] = g;
+        groups.push(g);
+      }
+      // 状況の見出しそのものの本文(【使い方】の説明)は定型文ではないので、その状況の最後に出す。
+      if (h.id === top.id) g.notes.push(h);
+      else if (normalizeForSearch(h.title).indexOf(q) !== -1) g.titleHits.push(h);
+      else g.crumbHits.push(h);
+    });
+
+    if (groups.length === 0) {
+      emptyEl.textContent = '「' + query + '」に一致する定型文が見つかりません。';
+      return;
+    }
+    emptyEl.textContent = '';
+
+    if (state.searchGroupFilter && !groupById[state.searchGroupFilter]) state.searchGroupFilter = null;
+    var total = 0;
+    groups.forEach(function (g) { g.count = g.titleHits.length + g.crumbHits.length + g.notes.length; total += g.count; });
+
+    var frag = document.createDocumentFragment();
+    if (groups.length > 1) {
+      var barLi = document.createElement('li');
+      barLi.className = 'search-filter-bar';
+      var chips = [{ id: '', label: 'すべて', count: total }].concat(groups.map(function (g) {
+        return { id: g.id, label: stripIconPrefix(g.title), count: g.count };
+      }));
+      barLi.innerHTML = chips.map(function (c) {
+        var active = (state.searchGroupFilter || '') === c.id;
+        return '<button type="button" class="search-filter-chip' + (active ? ' is-active' : '') + '"' +
+          ' data-action="search-filter" data-group-id="' + escapeHtml(c.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+          escapeHtml(c.label) + '<span class="search-filter-count">' + c.count + '</span></button>';
+      }).join('');
+      frag.appendChild(barLi);
+    }
+
+    groups.forEach(function (g) {
+      if (state.searchGroupFilter && state.searchGroupFilter !== g.id) return;
+      var labelLi = document.createElement('li');
+      labelLi.className = 'search-group-label';
+      labelLi.innerHTML = '<span class="search-group-title">' + renderTitleHtml(g.title, '') + '</span>' +
+        '<span class="search-group-count">' + g.count + '件</span>';
+      frag.appendChild(labelLi);
+      g.titleHits.concat(g.crumbHits, g.notes).forEach(function (h) {
+        frag.appendChild(buildHeadingItemEl(h, query, true, true));
+      });
+    });
+    listEl.appendChild(frag);
   }
 
   // インデックス(薬品名/薬効分類 共通): 名前一覧(五十音別)、または
@@ -1119,6 +1220,25 @@
       return;
     }
 
+    if (actionEl.dataset.action === 'toggle-section') {
+      var sectionLi = e.target.closest('.section-item');
+      if (!sectionLi) return;
+      var sectionId = sectionLi.dataset.sectionId;
+      if (state.expandedSectionIds[sectionId]) {
+        delete state.expandedSectionIds[sectionId];
+      } else {
+        state.expandedSectionIds[sectionId] = true;
+      }
+      render();
+      return;
+    }
+
+    if (actionEl.dataset.action === 'search-filter') {
+      state.searchGroupFilter = actionEl.dataset.groupId || null;
+      render();
+      return;
+    }
+
     if (actionEl.dataset.action === 'select') {
       var li = e.target.closest('.heading-item');
       if (!li) return;
@@ -1153,7 +1273,7 @@
   listEl.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var actionEl = e.target.closest(
-      '[data-action="select"], [data-action="toggle-group"], ' +
+      '[data-action="select"], [data-action="toggle-group"], [data-action="toggle-section"], ' +
       '[data-action="select-drug"], [data-action="back-to-drug-list"], ' +
       '[data-action="select-category"], [data-action="back-to-category-list"]'
     );
@@ -1256,6 +1376,7 @@
 
   searchInput.addEventListener('input', function () {
     state.filter = searchInput.value;
+    state.searchGroupFilter = null;
     // インデックスで項目を選択中でも、検索入力したら一覧(振り出し)に戻して検索結果を出す。
     state.selectedDrugKey = null;
     state.selectedCategoryKey = null;
