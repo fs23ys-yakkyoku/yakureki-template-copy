@@ -560,7 +560,8 @@
       // 選ぶだけの欄: 入力欄の代わりに、選んだ番号を表示する(×で選び直せる)
       var selectedNoteEl = null;
       var chipEls = [];
-      var markSelected = function () {
+      // copied: 候補を押してすぐコピーできたとき true(「コピーしました」と出す)
+      var markSelected = function (copied) {
         if (!selectOnly) return;
         chipEls.forEach(function (ch) {
           var on = ch.getAttribute('data-value') === values[label];
@@ -569,8 +570,10 @@
         });
         if (selectedNoteEl) {
           var idx = candidates.indexOf(values[label]);
-          selectedNoteEl.textContent = idx >= 0 ? (idx + 1) + ' を選択中' : '下の候補から選ぶ';
+          selectedNoteEl.textContent = idx < 0 ? '下の候補から選ぶ'
+            : (copied === true ? (idx + 1) + ' を選んでコピーしました ✅' : (idx + 1) + ' を選択中');
           selectedNoteEl.classList.toggle('is-empty', idx < 0);
+          selectedNoteEl.classList.toggle('is-copied', idx >= 0 && copied === true);
           clearBtn.hidden = idx < 0;
         }
       };
@@ -593,7 +596,8 @@
         row.className = 'placeholder-candidates';
         var rowLabel = document.createElement('span');
         rowLabel.className = 'placeholder-candidates-label';
-        rowLabel.textContent = '🏷️ 候補:';
+        // 選ぶだけの欄しかない定型文は、候補を押すとすぐコピーされることを書いておく。
+        rowLabel.textContent = (selectOnly && labels.length === 1) ? '🏷️ 候補（押すとコピー）:' : '🏷️ 候補:';
         row.appendChild(rowLabel);
         var chipsEl = document.createElement('span');
         chipsEl.className = 'placeholder-chips';
@@ -630,6 +634,15 @@
                 linkedChoice(label, list.indexOf(c), list.length);
               }
               refreshPreviews();
+              if (selectOnly) {
+                var copies = autoCopyAfterSelect(label);
+                if (copies.length) {
+                  Promise.all(copies).then(function (results) {
+                    if (values[label] !== c) return; // コピー中に別の候補を押したとき
+                    if (results.every(Boolean)) markSelected(true);
+                  });
+                }
+              }
             });
             chipsEl.appendChild(chip);
           });
@@ -1349,30 +1362,57 @@
     }
     var actionEl = e.target.closest('[data-action="copy"]');
     if (!actionEl) return;
+    copyBlockByButton(actionEl, false);
+  });
+
+  // コピーボタン(data-block-index付き)のブロックを、今の入力値で置換してコピーする。
+  // autoCopy: 候補を選んだときの自動コピー。未入力の◯◯が残っていればコピーせず false を返す。
+  // 戻り値: コピーを始めたら Promise、始めなかったら false。
+  function copyBlockByButton(actionEl, autoCopy) {
     var heading = state.selectedId ? findHeading(state.selectedId) : null;
     var blockIndex = Number(actionEl.dataset.blockIndex);
     var targetBlock = heading && heading.effectiveBlocks && heading.effectiveBlocks[blockIndex];
-    if (!targetBlock) return;
+    if (!targetBlock) return false;
 
     var hasPlaceholders = TemplateParser.extractPlaceholders(targetBlock.block).length > 0;
     var placeholderValues = state.placeholderValues;
     var textToCopy = targetBlock.block;
     if (hasPlaceholders) {
       if (TemplateParser.hasUnfilledPlaceholder(targetBlock.block, placeholderValues)) {
+        if (autoCopy) return false;
         var proceed = window.confirm('未入力の◯◯が残っています。このままコピーしますか？');
-        if (!proceed) return;
+        if (!proceed) return false;
       }
       textToCopy = TemplateParser.applyPlaceholders(targetBlock.block, placeholderValues);
     }
 
-    copyText(textToCopy).then(function () {
+    return copyText(textToCopy).then(function () {
       setStatus('「' + targetBlock.title + '」の内容をコピーしました。', 'success');
       showCopyFeedback(actionEl);
       // 入力値はコピー後も残す(消すのは×ボタン/Escキー、または別のテンプレートへの移動時)。
+      return true;
     }).catch(function () {
       setStatus('コピーに失敗しました。お手数ですが、選択して手動でコピーしてください。', 'error');
+      return false;
     });
-  });
+  }
+
+  // 選ぶだけの欄(例: Do 体調変化ないの「患者の言葉」)で候補を押したら、
+  // その欄を含むブロックの◯◯がすべて埋まっていれば、その場でコピーする(コピーボタンを押す手間を省く)。
+  // 戻り値: コピーを始めたブロックのPromiseの配列(なければ空)。
+  function autoCopyAfterSelect(label) {
+    var heading = state.selectedId ? findHeading(state.selectedId) : null;
+    if (!heading || !heading.effectiveBlocks) return [];
+    var started = [];
+    var btns = detailPaneEl.querySelectorAll('.copy-btn[data-action="copy"]');
+    for (var i = 0; i < btns.length; i++) {
+      var b = heading.effectiveBlocks[Number(btns[i].dataset.blockIndex)];
+      if (!b || TemplateParser.extractPlaceholders(b.block).indexOf(label) === -1) continue;
+      var p = copyBlockByButton(btns[i], true);
+      if (p) started.push(p);
+    }
+    return started;
+  }
 
   searchInput.addEventListener('input', function () {
     state.filter = searchInput.value;
