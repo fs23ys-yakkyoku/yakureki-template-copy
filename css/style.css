@@ -1700,8 +1700,14 @@ pre {
   padding: 1.25rem 1.4rem;
 }
 .ai-setup h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
-.ai-setup[hidden],
-.ai-frame-wrap[hidden] { display: none; }
+.ai-setup[hidden] { display: none; }
+.ai-open { margin-top: 0.5rem; }
+.ai-btn-big {
+  min-height: 3.6rem;
+  padding: 0 2rem;
+  font-size: 1.15rem;
+  margin: 0.4rem 0 0.8rem;
+}
 .ai-setup-row {
   display: flex;
   flex-wrap: wrap;
@@ -1710,12 +1716,4 @@ pre {
 }
 .ai-setup-row .search-input { flex: 1 1 22rem; margin: 0; }
 .ai-note { color: var(--color-muted); font-size: 0.88rem; margin: 0.3rem 0 0.7rem; }
-.ai-frame-wrap iframe {
-  display: block;
-  width: 100%;
-  height: calc(100vh - 11rem);
-  min-height: 640px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
+
