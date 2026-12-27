@@ -98,7 +98,22 @@
       };
     } });
   }
-  window.aiGoogle = { script: { run: runner() } };
+  // google.script.url なども、このページのアドレスを使って同じ形で返す
+  function getLocation(f) {
+    var one = {}, many = {};
+    new URLSearchParams(location.search).forEach(function (v, k) {
+      if (!(k in one)) one[k] = v;
+      (many[k] = many[k] || []).push(v);
+    });
+    f({ hash: location.hash.slice(1), parameter: one, parameters: many });
+  }
+  function nothing() {}
+  window.aiGoogle = { script: {
+    run: runner(),
+    url: { getLocation: getLocation },
+    history: { push: nothing, replace: nothing, setChangeHandler: nothing },
+    host: { close: nothing, setHeight: nothing, setWidth: nothing, editor: { focus: nothing } }
+  } };
 
   function only(id) {
     ['aiSetup', 'aiLoading', 'aiOpen', 'aiFrame'].forEach(function (x) { $(x).hidden = x !== id; });
