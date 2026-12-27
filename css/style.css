@@ -1718,5 +1718,8 @@ pre {
 .ai-note { color: var(--color-muted); font-size: 0.88rem; margin: 0.3rem 0 0.7rem; }
 
 /* AI薬歴：Apps Scriptのページを中に表示する枠 */
-.ai-frame { display: block; width: 100%; height: calc(100vh - 6rem); border: 0; background: #fff; }
+.ai-frame { display: block; width: 100%; height: 100%; border: 0; }
 .ai-frame[hidden] { display: none; }
+/* 表示中は、見出しの下いっぱいに広げてスクロールバーを1本にする */
+body.ai-page:has(.ai-frame:not([hidden])) { display: flex; flex-direction: column; height: 100vh; margin: 0; padding: 0; overflow: hidden; }
+body.ai-page:has(.ai-frame:not([hidden])) .ai-main { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; }
