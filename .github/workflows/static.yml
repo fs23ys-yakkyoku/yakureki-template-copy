@@ -28,7 +28,7 @@ jobs:
       - name: Stamp asset version
         # 公開のたびに css・js の読み込みに版の番号（コミットの先頭7文字）を付け、
         # 古い版がブラウザに残らないようにする。
-        run: sed -i "s/?v=dev/?v=${GITHUB_SHA::7}/g" index.html
+        run: sed -i "s/?v=dev/?v=${GITHUB_SHA::7}/g" index.html ai.html
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

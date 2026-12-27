@@ -1651,3 +1651,71 @@ pre {
   font-weight: 700;
   color: var(--color-accent);
 }
+
+
+/* ---------- AI薬歴（試作）への入口とページ ---------- */
+.ai-link,
+.ai-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.6rem;
+  padding: 0 0.95rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ai-link:hover,
+.ai-btn:hover { background: var(--color-accent-soft); }
+.ai-btn-main {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
+}
+.ai-btn-main:hover { background: var(--color-accent); opacity: 0.9; }
+.ai-btn[hidden] { display: none; }
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.ai-main {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+.ai-setup {
+  max-width: 760px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.4rem;
+}
+.ai-setup h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.ai-setup[hidden],
+.ai-frame-wrap[hidden] { display: none; }
+.ai-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.ai-setup-row .search-input { flex: 1 1 22rem; margin: 0; }
+.ai-note { color: var(--color-muted); font-size: 0.88rem; margin: 0.3rem 0 0.7rem; }
+.ai-frame-wrap iframe {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 11rem);
+  min-height: 640px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
