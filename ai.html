@@ -27,7 +27,6 @@
       <div class="app-title-sub">話した内容から薬歴の下書き</div>
     </div>
     <div class="ai-actions">
-      <a id="aiOpenTab" class="ai-btn" href="#" target="_blank" rel="noopener" hidden>新しいタブで開く</a>
       <button id="aiChangeUrl" class="ai-btn" type="button" hidden>URLを変える</button>
       <a class="ai-btn ai-btn-main" href="./">← 定型文に戻る</a>
     </div>
@@ -46,9 +45,11 @@
     <p id="aiSetupMsg" class="ai-note" role="status"></p>
   </section>
 
-  <section id="aiFrameWrap" class="ai-frame-wrap" hidden>
-    <p class="ai-note">下が表示されないときや「ログイン」が出るときは、右上の「新しいタブで開く」を押してください。Googleにログインしていると開けます。</p>
-    <iframe id="aiFrame" title="AI薬歴（試作）" allow="clipboard-write"></iframe>
+  <section id="aiOpen" class="ai-setup ai-open" hidden>
+    <h2>AI薬歴は新しいタブで開きます</h2>
+    <p class="ai-note">Googleのログインの決まりで、このページの中には表示できません。下のボタンを押すと、新しいタブでAI薬歴が開きます。</p>
+    <a id="aiOpenBig" class="ai-btn ai-btn-main ai-btn-big" href="#" target="_blank" rel="noopener">🎙 AI薬歴を開く</a>
+    <p class="ai-note">「401」や「ファイルを開くことができません」と出るときは、Apps Scriptを作ったGoogleアカウント（薬局用）でログインしているか確かめてください。ブラウザに別のGoogleアカウントでもログインしていると、うまく開けないことがあります。</p>
   </section>
 </main>
 
@@ -64,12 +65,10 @@
     var url = getUrl();
     var ok = PATTERN.test(url);
     $('aiSetup').hidden = ok;
-    $('aiFrameWrap').hidden = !ok;
-    $('aiOpenTab').hidden = !ok;
+    $('aiOpen').hidden = !ok;
     $('aiChangeUrl').hidden = !ok;
     if (ok) {
-      $('aiOpenTab').href = url;
-      if ($('aiFrame').getAttribute('src') !== url) $('aiFrame').setAttribute('src', url);
+      $('aiOpenBig').href = url;
     } else {
       $('aiUrlInput').value = url;
     }
@@ -87,11 +86,13 @@
     }
     $('aiSetupMsg').textContent = '';
     show();
+    // 保存したらそのまま開く（押した操作の続きなので新しいタブが開ける）
+    try { window.open(url, '_blank', 'noopener'); } catch (e) {}
   });
 
   $('aiChangeUrl').addEventListener('click', function () {
     $('aiSetup').hidden = false;
-    $('aiFrameWrap').hidden = true;
+    $('aiOpen').hidden = true;
     $('aiUrlInput').value = getUrl();
     $('aiUrlInput').focus();
   });
