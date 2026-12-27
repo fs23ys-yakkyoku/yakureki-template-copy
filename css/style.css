@@ -1717,3 +1717,6 @@ pre {
 .ai-setup-row .search-input { flex: 1 1 22rem; margin: 0; }
 .ai-note { color: var(--color-muted); font-size: 0.88rem; margin: 0.3rem 0 0.7rem; }
 
+/* AI薬歴：Apps Scriptのページを中に表示する枠 */
+.ai-frame { display: block; width: 100%; height: calc(100vh - 6rem); border: 0; background: #fff; }
+.ai-frame[hidden] { display: none; }

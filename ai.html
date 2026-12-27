@@ -45,40 +45,85 @@
     <p id="aiSetupMsg" class="ai-note" role="status"></p>
   </section>
 
+  <p id="aiLoading" class="ai-setup ai-note" role="status" hidden>AI薬歴を読み込んでいます…</p>
+
   <section id="aiOpen" class="ai-setup ai-open" hidden>
-    <h2>AI薬歴は新しいタブで開きます</h2>
-    <p class="ai-note">Googleのログインの決まりで、このページの中には表示できません。下のボタンを押すと、新しいタブでAI薬歴が開きます。</p>
-    <a id="aiOpenBig" class="ai-btn ai-btn-main ai-btn-big" href="#" target="_blank" rel="noopener">🎙 AI薬歴を開く</a>
-    <p class="ai-note">「401」や「ファイルを開くことができません」と出るときは、Apps Scriptを作ったGoogleアカウント（薬局用）でログインしているか確かめてください。ブラウザに別のGoogleアカウントでもログインしていると、うまく開けないことがあります。</p>
+    <h2>AI薬歴を読み込めませんでした</h2>
+    <p id="aiError" class="ai-note" role="alert"></p>
+    <button id="aiRetry" class="ai-btn ai-btn-main" type="button">もう一度読み込む</button>
+    <a id="aiOpenBig" class="ai-btn" href="#" target="_blank" rel="noopener">新しいタブで開く</a>
+    <p class="ai-note">「新しいタブで開く」は、ブラウザに2つ以上のGoogleアカウントでログインしていると開けないことがあります。</p>
   </section>
+
+  <iframe id="aiFrame" class="ai-frame" title="AI薬歴" allow="microphone; clipboard-write" hidden></iframe>
 </main>
 
 <script>
 (function () {
   var KEY = 'yakurekiTemplateCopy.aiUrl.v1';
-  // 例：https://script.google.com/macros/s/……/exec
-  //     https://script.google.com/macros/u/1/s/……/exec（Googleに何人かでログインしているときの「u/番号」付き）
-  //     https://script.google.com/a/macros/ドメイン/s/……/exec
+  // 例：https://script.google.com/macros/s/……/exec（/u/1/ などが入っていてもよい）
   var PATTERN = /^https:\/\/script\.google\.com\/(a\/macros\/[^\/?#]+|macros)(\/u\/\d+)?\/s\/[A-Za-z0-9_-]+\/exec$/;
   var $ = function (id) { return document.getElementById(id); };
 
-  function getUrl() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  // 「/u/1/」はGoogleアカウントの番号。付いていると開けないので外して使う
+  function clean(url) { return url.replace(/\/u\/\d+\//, '/'); }
+  function getUrl() { try { return clean(localStorage.getItem(KEY) || ''); } catch (e) { return ''; } }
+
+  // Apps Scriptを、Googleのログイン情報を付けずに呼ぶ。
+  // ブラウザに何個のアカウントでログインしていても影響を受けない（使えるかどうかは合言葉で決まる）。
+  function call(body) {
+    return fetch(getUrl(), {
+      method: 'POST', credentials: 'omit', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }, function () {
+      throw new Error('Apps Scriptにつながりませんでした。');
+    }).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || 'Apps Scriptでエラーになりました。');
+      return d.value;
+    });
+  }
+
+  // 読み込んだページの中の google.script.run を、上の call に置きかえる
+  function runner(ok, ng, obj) {
+    return new Proxy({}, { get: function (_, name) {
+      if (name === 'withSuccessHandler') return function (f) { return runner(f, ng, obj); };
+      if (name === 'withFailureHandler') return function (f) { return runner(ok, f, obj); };
+      if (name === 'withUserObject') return function (o) { return runner(ok, ng, o); };
+      if (typeof name !== 'string') return undefined;
+      return function () {
+        call({ fn: name, args: Array.prototype.slice.call(arguments) }).then(
+          function (v) { if (ok) ok(v, obj); },
+          function (e) { if (ng) ng(e, obj); else console.error(e); });
+      };
+    } });
+  }
+  window.aiGoogle = { script: { run: runner() } };
+
+  function only(id) {
+    ['aiSetup', 'aiLoading', 'aiOpen', 'aiFrame'].forEach(function (x) { $(x).hidden = x !== id; });
+  }
 
   function show() {
     var url = getUrl();
     var ok = PATTERN.test(url);
-    $('aiSetup').hidden = ok;
-    $('aiOpen').hidden = !ok;
     $('aiChangeUrl').hidden = !ok;
-    if (ok) {
-      $('aiOpenBig').href = url;
-    } else {
-      $('aiUrlInput').value = url;
-    }
+    if (!ok) { $('aiUrlInput').value = url; only('aiSetup'); return; }
+    $('aiOpenBig').href = url;
+    only('aiLoading');
+    call({ page: true }).then(function (html) {
+      var shim = '<script>window.google = parent.aiGoogle;<\/script>';
+      $('aiFrame').srcdoc = /<head[^>]*>/i.test(html)
+        ? html.replace(/<head[^>]*>/i, function (m) { return m + shim; }) : shim + html;
+      only('aiFrame');
+    }).catch(function (e) {
+      $('aiError').textContent = e instanceof SyntaxError ? 'Apps Scriptから正しい返事がありませんでした。' : e.message;
+      only('aiOpen');
+    });
   }
 
   $('aiSaveUrl').addEventListener('click', function () {
-    var url = $('aiUrlInput').value.trim().replace(/\/dev$/, '/exec');
+    var url = clean($('aiUrlInput').value.trim().replace(/\/dev$/, '/exec'));
     if (!PATTERN.test(url)) {
       $('aiSetupMsg').textContent = 'URLの形がちがうようです。https://script.google.com/macros/ で始まり /exec で終わるURLを貼ってください。';
       return;
@@ -89,13 +134,10 @@
     }
     $('aiSetupMsg').textContent = '';
     show();
-    // 保存したらそのまま開く（押した操作の続きなので新しいタブが開ける）
-    try { window.open(url, '_blank', 'noopener'); } catch (e) {}
   });
-
+  $('aiRetry').addEventListener('click', show);
   $('aiChangeUrl').addEventListener('click', function () {
-    $('aiSetup').hidden = false;
-    $('aiOpen').hidden = true;
+    only('aiSetup');
     $('aiUrlInput').value = getUrl();
     $('aiUrlInput').focus();
   });
