@@ -192,11 +192,18 @@
 
   function buildBreadcrumbHtml(ancestors, query, stripIcon) {
     return ancestors
-      .map(function (t) { return highlightMatch(stripIcon ? stripIconPrefix(t) : t, query); })
+      .map(function (t) { t = hideNoLabel(t); return highlightMatch(stripIcon ? stripIconPrefix(t) : t, query); })
       .join('<span class="breadcrumb-sep">›</span>');
   }
 
   var ICON_PREFIX_RE = new RegExp('^(\\p{Extended_Pictographic}\\uFE0F?)(\\s*)', 'u');
+
+  // 薬効分類の見出しにある「No.19」のような番号は、表示のときだけ消す。
+  // 並び順は元のテンプレートのまま変えない。先頭の🔵などのアイコンは残す。
+  var NO_LABEL_DISPLAY_RE = new RegExp('^(\\p{Extended_Pictographic}\\uFE0F?\\s*)?No\\.\\s*\\d+\\s*', 'u');
+  function hideNoLabel(title) {
+    return String(title == null ? '' : title).replace(NO_LABEL_DISPLAY_RE, function (all, icon) { return icon || ''; });
+  }
 
   // 丸い色付き絵文字は、OSによって見た目がバラつく上に古臭く見えるため、
   // 統一感のあるCSS製のドットアイコンに置き換える。それ以外の絵文字(▶等)はそのまま表示する。
@@ -213,6 +220,7 @@
   };
 
   function renderTitleHtml(title, query) {
+    title = hideNoLabel(title);
     var m = title.match(ICON_PREFIX_RE);
     if (!m) return highlightMatch(title, query);
     var icon = m[1];
@@ -229,6 +237,7 @@
   // 検索結果一覧はパンくず+タイトルが並ぶため、絵文字バッジが多いと煩雑になる。
   // 通常のツリー表示では引き続きアイコンを表示するため、検索結果でのみ使う。
   function stripIconPrefix(title) {
+    title = hideNoLabel(title);
     var m = title.match(ICON_PREFIX_RE);
     return m ? title.slice(m[0].length) : title;
   }
@@ -726,10 +735,10 @@
       var hint = document.createElement('p');
       hint.className = 'preview-hint';
       if (blocks.length === 1) {
-        hint.textContent = 'この見出し自体には本文が無いため、「' + blocks[0].title + '」の内容を表示しています。';
+        hint.textContent = 'この見出し自体には本文が無いため、「' + hideNoLabel(blocks[0].title) + '」の内容を表示しています。';
       } else {
         hint.textContent = 'この見出し自体には本文が無いため、配下にある' + blocks.length + '件('
-          + blocks.map(function (b) { return '「' + b.title + '」'; }).join('・') + ')をそれぞれ分けて表示しています。';
+          + blocks.map(function (b) { return '「' + hideNoLabel(b.title) + '」'; }).join('・') + ')をそれぞれ分けて表示しています。';
       }
       detailPaneEl.appendChild(hint);
     }
@@ -762,7 +771,7 @@
       if (blocks.length > 1) {
         var blockTitle = document.createElement('p');
         blockTitle.className = 'preview-block-title';
-        blockTitle.textContent = b.title;
+        blockTitle.textContent = hideNoLabel(b.title);
         blockWrap.appendChild(blockTitle);
       }
 
@@ -1554,7 +1563,7 @@
     }
 
     return copyText(textToCopy).then(function () {
-      setStatus('「' + targetBlock.title + '」の内容をコピーしました。', 'success');
+      setStatus('「' + hideNoLabel(targetBlock.title) + '」の内容をコピーしました。', 'success');
       var row = actionEl.closest('.copy-row');
       showCopyFeedback((row && row.querySelector('.copy-btn')) || actionEl);
       // 入力値はコピー後も残す(消すのは×ボタン/Escキー、または別のテンプレートへの移動時)。
