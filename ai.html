@@ -37,7 +37,7 @@
   <section id="aiSetup" class="ai-setup" hidden>
     <h2>はじめに、このPCで1回だけ設定します</h2>
     <p>Apps Scriptでデプロイしたときの「ウェブアプリのURL」を貼ってください。<br>
-      <span class="ai-note">https://script.google.com/macros/s/ で始まり /exec で終わるURLです。このPCのブラウザにだけ保存されます。</span></p>
+      <span class="ai-note">https://script.google.com/macros/ で始まり /exec で終わるURLです（/u/1/ などが入っていてもかまいません）。このPCのブラウザにだけ保存されます。</span></p>
     <div class="ai-setup-row">
       <input id="aiUrlInput" type="url" class="search-input" placeholder="https://script.google.com/macros/s/……/exec" aria-label="ウェブアプリのURL">
       <button id="aiSaveUrl" class="ai-btn ai-btn-main" type="button">保存して開く</button>
@@ -56,7 +56,10 @@
 <script>
 (function () {
   var KEY = 'yakurekiTemplateCopy.aiUrl.v1';
-  var PATTERN = /^https:\/\/script\.google\.com\/(a\/macros\/[^\/]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
+  // 例：https://script.google.com/macros/s/……/exec
+  //     https://script.google.com/macros/u/1/s/……/exec（Googleに何人かでログインしているときの「u/番号」付き）
+  //     https://script.google.com/a/macros/ドメイン/s/……/exec
+  var PATTERN = /^https:\/\/script\.google\.com\/(a\/macros\/[^\/?#]+|macros)(\/u\/\d+)?\/s\/[A-Za-z0-9_-]+\/exec$/;
   var $ = function (id) { return document.getElementById(id); };
 
   function getUrl() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
@@ -77,7 +80,7 @@
   $('aiSaveUrl').addEventListener('click', function () {
     var url = $('aiUrlInput').value.trim().replace(/\/dev$/, '/exec');
     if (!PATTERN.test(url)) {
-      $('aiSetupMsg').textContent = 'URLの形がちがうようです。https://script.google.com/macros/s/ で始まり /exec で終わるURLを貼ってください。';
+      $('aiSetupMsg').textContent = 'URLの形がちがうようです。https://script.google.com/macros/ で始まり /exec で終わるURLを貼ってください。';
       return;
     }
     try { localStorage.setItem(KEY, url); } catch (e) {
